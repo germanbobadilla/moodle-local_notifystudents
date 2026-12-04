@@ -1,0 +1,51 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_notifystudents/stats
+
+    A responsive row of stat cards. A card with a url is clickable as a whole.
+
+    Context variables required for this template:
+    * stats - list of {label, value, icon, tone, url}; tone is neutral, info, success, warning
+      or danger; url may be null
+    * wide - true for four cards to a row instead of six
+
+    Example context (json):
+    {
+        "stats": [
+            {"label": "Emails sent", "value": "128", "icon": "fa-solid fa-envelope", "tone": "info", "url": "#"},
+            {"label": "Failed", "value": "0", "icon": "fa-solid fa-triangle-exclamation", "tone": "neutral", "url": null}
+        ],
+        "wide": false
+    }
+}}
+<div class="row ns-stats">
+    {{#stats}}
+        <div class="{{#wide}}col-sm-6 col-xl-3{{/wide}}{{^wide}}col-6 col-md-4 col-xl-2{{/wide}} mb-3">
+            <div class="card h-100 ns-stat ns-tone-{{tone}}">
+                <div class="card-body d-flex align-items-center">
+                    <span class="ns-stat-icon"><i class="{{icon}}" aria-hidden="true"></i></span>
+                    <div class="ns-stat-text">
+                        <div class="ns-stat-value">{{value}}</div>
+                        <div class="ns-stat-label text-muted small">{{label}}</div>
+                    </div>
+                </div>
+                {{#url}}<a class="stretched-link" href="{{url}}"><span class="visually-hidden sr-only">{{label}}</span></a>{{/url}}
+            </div>
+        </div>
+    {{/stats}}
+</div>

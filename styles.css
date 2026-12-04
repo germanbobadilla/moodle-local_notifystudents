@@ -1,0 +1,240 @@
+/*
+ * Notify Students admin pages. Layout, cards, tables and lists are Moodle's own Bootstrap
+ * components; this only adds the stat icons, the soft status colours and the summary strip.
+ * Neutral colours come from Bootstrap's --bs-* variables so they follow light and dark mode.
+ */
+.local-notifystudents {
+    --ns-border: var(--bs-border-color, #dee2e6);
+    --ns-neutral-bg: #eef0f2;
+    --ns-neutral-fg: #3d444b;
+    --ns-info-bg: #e5effa;
+    --ns-info-fg: #0f4c81;
+    --ns-success-bg: #e3f1e2;
+    --ns-success-fg: #24561f;
+    --ns-warning-bg: #fdf1de;
+    --ns-warning-fg: #74521a;
+    --ns-danger-bg: #fbe4e1;
+    --ns-danger-fg: #8a2216;
+}
+
+[data-bs-theme="dark"] .local-notifystudents {
+    --ns-neutral-bg: rgba(173, 181, 189, 0.16);
+    --ns-neutral-fg: #ced4da;
+    --ns-info-bg: rgba(15, 108, 191, 0.25);
+    --ns-info-fg: #9cc7ee;
+    --ns-success-bg: rgba(53, 122, 50, 0.28);
+    --ns-success-fg: #a6d4a3;
+    --ns-warning-bg: rgba(240, 173, 78, 0.2);
+    --ns-warning-fg: #f5c98a;
+    --ns-danger-bg: rgba(202, 49, 32, 0.22);
+    --ns-danger-fg: #f3a79d;
+}
+
+/* Action bar, course tabs and description. */
+.local-notifystudents .nav-tabs {
+    margin-bottom: 1.25rem;
+}
+
+.local-notifystudents .ns-actionbar {
+    margin-bottom: 0.75rem;
+}
+
+.local-notifystudents .ns-buttons {
+    gap: 0.5rem;
+}
+
+.local-notifystudents .ns-description {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
+.local-notifystudents .ns-sep {
+    opacity: 0.5;
+}
+
+/* Cards. */
+.local-notifystudents .card {
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.local-notifystudents .ns-card-flush .table {
+    margin-bottom: 0;
+}
+
+.local-notifystudents .ns-card-flush .table th:first-child,
+.local-notifystudents .ns-card-flush .table td:first-child,
+.local-notifystudents .ns-card-flush .ns-summary {
+    padding-left: 1.25rem;
+}
+
+.local-notifystudents .ns-card-flush .table th:last-child,
+.local-notifystudents .ns-card-flush .table td:last-child {
+    padding-right: 1.25rem;
+}
+
+.local-notifystudents .ns-card-flush .list-group-item {
+    background: transparent;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+}
+
+.local-notifystudents .ns-card-flush .list-group-item:last-child {
+    border-bottom-left-radius: 0.75rem;
+    border-bottom-right-radius: 0.75rem;
+}
+
+.local-notifystudents .ns-table th {
+    font-weight: 600;
+    border-top: 0;
+}
+
+.local-notifystudents .ns-table td {
+    vertical-align: middle;
+}
+
+/* Stat cards. */
+.local-notifystudents .ns-stat .card-body {
+    gap: 0.85rem;
+}
+
+.local-notifystudents .ns-stat:has(.stretched-link):hover {
+    border-color: var(--bs-primary, #0f6cbf);
+}
+
+.local-notifystudents .ns-stat-icon {
+    flex: 0 0 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+}
+
+.local-notifystudents .ns-stat-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+
+/* Soft colours, shared by stat icons and badges. */
+.local-notifystudents .ns-tone-neutral .ns-stat-icon,
+.local-notifystudents .ns-badge.ns-tone-neutral {
+    background: var(--ns-neutral-bg);
+    color: var(--ns-neutral-fg);
+}
+
+.local-notifystudents .ns-tone-info .ns-stat-icon,
+.local-notifystudents .ns-badge.ns-tone-info {
+    background: var(--ns-info-bg);
+    color: var(--ns-info-fg);
+}
+
+.local-notifystudents .ns-tone-success .ns-stat-icon,
+.local-notifystudents .ns-badge.ns-tone-success {
+    background: var(--ns-success-bg);
+    color: var(--ns-success-fg);
+}
+
+.local-notifystudents .ns-tone-warning .ns-stat-icon,
+.local-notifystudents .ns-badge.ns-tone-warning {
+    background: var(--ns-warning-bg);
+    color: var(--ns-warning-fg);
+}
+
+.local-notifystudents .ns-tone-danger .ns-stat-icon,
+.local-notifystudents .ns-badge.ns-tone-danger {
+    background: var(--ns-danger-bg);
+    color: var(--ns-danger-fg);
+}
+
+.local-notifystudents .ns-badge {
+    font-weight: 600;
+    padding: 0.35em 0.75em;
+}
+
+/* Summary strip above the upcoming courses table. */
+.local-notifystudents .ns-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    border-top: 1px solid var(--ns-border);
+    border-bottom: 1px solid var(--ns-border);
+}
+
+.local-notifystudents .ns-sum-item {
+    padding: 0.85rem 1.25rem 0.85rem 0;
+}
+
+.local-notifystudents .ns-sum-item + .ns-sum-item {
+    border-left: 1px solid var(--ns-border);
+    padding-left: 1.25rem;
+}
+
+.local-notifystudents .ns-sum-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+/* Report filters. */
+.local-notifystudents .ns-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    gap: 0.75rem 1rem;
+    align-items: end;
+}
+
+.local-notifystudents .ns-filter label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+}
+
+.local-notifystudents .ns-filter .form-select,
+.local-notifystudents .ns-filter .form-control,
+.local-notifystudents .ns-filter .custom-select {
+    width: 100%;
+}
+
+.local-notifystudents .ns-filter-buttons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+/* Course page: student list, and the paste preview's lists. */
+.local-notifystudents .ns-columns {
+    columns: 18rem auto;
+    column-gap: 1.5rem;
+}
+
+.local-notifystudents .ns-scroll {
+    max-height: 32rem;
+    overflow-y: auto;
+}
+
+.local-notifystudents .ns-nowrap {
+    white-space: nowrap;
+}
+
+.local-notifystudents .ns-badge .icon {
+    margin-right: 0.3rem;
+    font-size: 0.75em;
+}
+
+/* Moodle form section headings inside a card. */
+.local-notifystudents .card .mform fieldset.collapsible h3,
+.local-notifystudents .card .mform legend.ftoggler {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.local-notifystudents .ns-emailpreview {
+    width: 100%;
+    height: 44rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: .5rem;
+    background: #f3f4f6;
+}

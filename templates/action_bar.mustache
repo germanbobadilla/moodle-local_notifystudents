@@ -1,0 +1,46 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_notifystudents/action_bar
+
+    Moodle's tertiary navigation for the plugin's pages: the page selector (or, on the course
+    page, a heading) on the left and the page's buttons on the right, then an optional
+    description.
+
+    Context variables required for this template:
+    * start - HTML for the left: a url_select listing the pages, or a heading
+    * actions - HTML buttons, may be empty
+    * description - HTML line under the bar, may be empty
+
+    Example context (json):
+    {
+        "start": "<select class=\"form-select\"><option>Dashboard</option></select>",
+        "actions": "<a class=\"btn btn-primary\" href=\"#\">Run by category</a>",
+        "description": "Every notification sent, by student, course and channel."
+    }
+}}
+<div class="tertiary-navigation container-fluid px-0 ns-actionbar">
+    <div class="d-flex flex-wrap align-items-center">
+        <div class="navitem">{{{start}}}</div>
+        {{#actions}}
+            <div class="navitem ms-auto ml-auto d-flex flex-wrap ns-buttons">{{{actions}}}</div>
+        {{/actions}}
+    </div>
+</div>
+{{#description}}
+    <p class="text-muted mb-4 ns-description">{{{description}}}</p>
+{{/description}}

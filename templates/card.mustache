@@ -1,0 +1,45 @@
+{{!
+    This file is part of Moodle - https://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_notifystudents/card
+
+    A Bootstrap card with a title, an optional link on the right of the title, and a body.
+
+    Context variables required for this template:
+    * title - plain text
+    * action - HTML, may be empty
+    * body - HTML
+    * flush - true when the body is a table or list that should reach the card edges
+
+    Example context (json):
+    {
+        "title": "Recent sends",
+        "action": "<a href=\"#\">View all</a>",
+        "body": "<p>Nothing sent yet.</p>",
+        "flush": false
+    }
+}}
+<div class="card mb-4 ns-card">
+    <div class="card-body{{#flush}} pb-0{{/flush}}">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h3 class="card-title h5 mb-0">{{title}}</h3>
+            {{{action}}}
+        </div>
+        {{^flush}}{{{body}}}{{/flush}}
+    </div>
+    {{#flush}}<div class="ns-card-flush">{{{body}}}</div>{{/flush}}
+</div>
