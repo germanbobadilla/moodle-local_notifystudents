@@ -149,7 +149,8 @@ if ($hassiteconfig) {
             get_string('daysbefore', 'local_notifystudents'),
             get_string('daysbefore_desc', 'local_notifystudents'),
             7,
-            PARAM_INT
+            // 0 to 365, as on the course and category schedule forms.
+            '/^(36[0-5]|3[0-5][0-9]|[12]?[0-9]?[0-9])$/'
         ));
         $hours = [];
         for ($h = 0; $h < 24; $h++) {
