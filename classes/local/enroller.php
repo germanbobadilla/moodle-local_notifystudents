@@ -36,7 +36,8 @@ class enroller {
 
     /**
      * Pull the emails out of pasted text: one per line or separated by commas, semicolons or
-     * spaces, also "Name <email>" as copied from a mail client. Words without an @ are ignored.
+     * spaces, also "Name <email>" as copied from a mail client and "mailto:" links. Words
+     * without an @ are ignored.
      *
      * @param string $text The pasted text.
      * @return array [emails (lower case, unique, in order), invalid entries, duplicate emails]
@@ -47,7 +48,7 @@ class enroller {
             if (strpos($token, '@') === false) {
                 continue;
             }
-            $email = \core_text::strtolower(trim($token, '.:'));
+            $email = \core_text::strtolower(trim(preg_replace('/^mailto:/i', '', $token), '.:'));
             if (!validate_email($email)) {
                 $invalid[] = $token;
             } else if (isset($emails[$email])) {
