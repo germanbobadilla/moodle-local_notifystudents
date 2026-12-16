@@ -62,9 +62,50 @@ class course_config {
     public static function get(int $courseid, ?int $categoryid = null): \stdClass {
         global $DB;
 
-        $site = get_config('local_notifystudents');
         $categoryid = $categoryid ?? (int) $DB->get_field('course', 'category', ['id' => $courseid]);
         $courserow = $DB->get_record(self::TABLE, ['courseid' => $courseid]) ?: null;
+        return self::build($courseid, $categoryid, $courserow);
+    }
+
+    /**
+     * The settings a course would have without its own: its nearest category schedule, or the
+     * site defaults.
+     *
+     * @param int $courseid The course id.
+     * @param int $categoryid The course's category.
+     * @return \stdClass As get(), with courserow null.
+     */
+    public static function inherited(int $courseid, int $categoryid): \stdClass {
+        return self::build($courseid, $categoryid, null);
+    }
+
+    /**
+     * Whether saving these values would change nothing for a course that has no settings of its
+     * own: the same settings as it inherits and no message of its own.
+     *
+     * @param \stdClass $inherited From inherited().
+     * @param array $fields The values to save: FIELDS, subject and body.
+     * @return bool
+     */
+    public static function same_as_inherited(\stdClass $inherited, array $fields): bool {
+        foreach (self::FIELDS as $field) {
+            if ((int) $fields[$field] !== (int) $inherited->{$field}) {
+                return false;
+            }
+        }
+        return trim((string) $fields['subject']) === '' && trim(strip_tags((string) $fields['body'])) === '';
+    }
+
+    /**
+     * Work out the effective settings from the site, the category schedule and the course row.
+     *
+     * @param int $courseid The course id.
+     * @param int $categoryid The course's category.
+     * @param \stdClass|null $courserow The course's own row, if any.
+     * @return \stdClass See get().
+     */
+    protected static function build(int $courseid, int $categoryid, ?\stdClass $courserow): \stdClass {
+        $site = get_config('local_notifystudents');
         $rule = self::rule_for_category($categoryid);
 
         $config = (object) [
@@ -188,7 +229,8 @@ class course_config {
 
     /**
      * When the automatic notification for a course is due, in the server's time zone: the
-     * "Send at" hour of the day that is daysbefore days before the start date.
+     * "Send at" hour of the day that is daysbefore days before the start date, but never later
+     * than an hour before the start.
      *
      * @param int $startdate The course start date.
      * @param int $daysbefore Days before the start.
@@ -200,6 +242,9 @@ class course_config {
         $date->setTimezone(\core_date::get_server_timezone_object());
         $date->modify('-' . max(0, $daysbefore) . ' days');
         $date->setTime($hour, 0);
-        return $date->getTimestamp();
+        // With few days before and a late "Send at", the hour can fall after the start (e.g. 0 days,
+        // 09:00, a course starting at 00:00), and the task only sends before a course starts. Send
+        // in the hour before the start instead.
+        return min($date->getTimestamp(), $startdate - HOURSECS);
     }
 }

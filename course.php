@@ -59,8 +59,15 @@ if ($action === 'send') {
     require_sesskey();
     access::require_use($context, 'send');
     $resend = optional_param('resend', 0, PARAM_BOOL);
-    $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush,
-        (bool) $config->activate, 'course', (int) $USER->id, $resend);
+    try {
+        $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush,
+            (bool) $config->activate, 'course', (int) $USER->id, $resend);
+    } catch (moodle_exception $e) {
+        if ($e->errorcode !== 'sendbusy') {
+            throw $e;
+        }
+        redirect($url, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
+    }
     $type = $counts['failed'] ? \core\output\notification::NOTIFY_WARNING : \core\output\notification::NOTIFY_SUCCESS;
     redirect($url, get_string('sentsummary', 'local_notifystudents', (object) $counts), null, $type);
 }
@@ -98,7 +105,7 @@ if ($config->sendpush) {
 }
 $channels = $channelnames ? implode(', ', $channelnames) : get_string('channel_none', 'local_notifystudents');
 
-$recipients = notifier::get_recipients($course);
+$recipients = notifier::get_recipients($course, null, (bool) $config->activate);
 $notified = notifier::already_notified($course);
 $isnew = function (int $userid) use ($config, $notified): bool {
     return ($config->sendemail && empty($notified[$userid]['email']))
@@ -169,8 +176,17 @@ if ($action === 'enrol') {
         enroller::enrol($enrolinstance, $enrolids, $roleid);
         $a = (object) ['enrolled' => count($enrolids)];
         if ($notify && $notifyids && $channelnames) {
-            $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush, false, 'enrol',
-                (int) $USER->id, false, $notifyids);
+            try {
+                $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush, false, 'enrol',
+                    (int) $USER->id, false, $notifyids);
+            } catch (moodle_exception $e) {
+                if ($e->errorcode !== 'sendbusy') {
+                    throw $e;
+                }
+                // Enrolled, but not notified: say so, so they can be notified from the Overview.
+                redirect($url, get_string('enrol_done', 'local_notifystudents', $a) . ' ' . $e->getMessage(), null,
+                    \core\output\notification::NOTIFY_WARNING);
+            }
             $message = get_string('enrol_done_notified', 'local_notifystudents', (object) ($counts + (array) $a));
             $type = $counts['failed'] ? \core\output\notification::NOTIFY_WARNING : \core\output\notification::NOTIFY_SUCCESS;
         } else {
@@ -394,7 +410,7 @@ $form->set_data([
 if ($form->is_cancelled()) {
     redirect(new moodle_url('/course/view.php', ['id' => $course->id]));
 } else if ($canmanage && ($data = $form->get_data())) {
-    course_config::save($course->id, [
+    $fields = [
         'autosend' => (int) $data->autosend,
         'daysbefore' => (int) $data->daysbefore,
         'sendemail' => (int) $data->sendemail,
@@ -402,7 +418,19 @@ if ($form->is_cancelled()) {
         'activate' => (int) $data->activate,
         'subject' => trim($data->subject),
         'body' => notifier::text_to_html((string) $data->message),
-    ]);
+    ];
+    // A message saved before 0.2.0 may be HTML (links, bold) that the plain-text box cannot hold:
+    // keep it as it is unless its text was changed.
+    $oldbody = (string) ($config->courserow->body ?? '');
+    if ($oldbody !== '' && trim(str_replace("\r", '', (string) $data->message)) === notifier::html_to_plain($oldbody)) {
+        $fields['body'] = $oldbody;
+    }
+    // Saving what the course already inherits would only tie it to today's category or site
+    // settings, so later changes there would stop reaching it: leave it without a row.
+    if ($config->courserow || !course_config::same_as_inherited(course_config::inherited($course->id,
+            (int) $course->category), $fields)) {
+        course_config::save($course->id, $fields);
+    }
     if (!empty($data->sendnow) && $cansend) {
         redirect(new moodle_url($url, ['action' => 'confirm', 'saved' => 1]));
     }

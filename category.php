@@ -91,7 +91,7 @@ if ($courses !== null) {
         $table->attributes['class'] = 'table table-hover ns-table';
         $categories = core_course_category::make_categories_list();
         foreach ($courses as $course) {
-            $recipients = notifier::get_recipients($course);
+            $recipients = notifier::get_recipients($course, null, !empty($data->activate));
             $active = count(array_filter($recipients, fn($r) => $r->current));
             $notified = notifier::already_notified($course);
             $pending = 0;

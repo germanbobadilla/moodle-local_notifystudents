@@ -117,7 +117,7 @@ class upcoming {
      */
     public static function status(\stdClass $course, int $now): \stdClass {
         $cfg = course_config::get((int) $course->id, (int) $course->category);
-        $recipients = notifier::get_recipients($course);
+        $recipients = notifier::get_recipients($course, null, (bool) $cfg->activate);
         $notified = notifier::already_notified($course);
         $pending = 0;
         foreach (array_keys($recipients) as $uid) {

@@ -32,6 +32,12 @@ namespace local_notifystudents\local;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class notifier {
+    /** @var int Failed attempts on a channel after which the scheduled task stops retrying a student. */
+    const MAX_AUTO_ATTEMPTS = 3;
+
+    /** @var int Seconds to wait for another send of the same course to finish. */
+    const LOCK_TIMEOUT = 10;
+
     /** @var string Placeholders, in the order they are documented. */
     const PLACEHOLDERS = [
         'firstname', 'lastname', 'fullname', 'email',
@@ -45,11 +51,15 @@ class notifier {
      * Each entry has: user (full user record), current (bool), activatable (enrolment rows
      * that start in the future and can be made current).
      *
+     * Accounts that cannot log in (suspended, or the "No login" authentication) are left out.
+     *
      * @param \stdClass $course The course.
      * @param int[]|null $userids Only these users, whatever the recipient status setting; null for all.
+     * @param bool $activating Not-current enrolments will be made current, so with "Active only"
+     *     a student whose enrolment can be activated counts as active.
      * @return \stdClass[]
      */
-    public static function get_recipients(\stdClass $course, ?array $userids = null): array {
+    public static function get_recipients(\stdClass $course, ?array $userids = null, bool $activating = false): array {
         global $DB;
 
         $roleids = access::role_ids('studentroles');
@@ -64,12 +74,13 @@ class notifier {
             'contextid' => $context->id,
             'active' => ENROL_USER_ACTIVE,
             'now' => $now,
+            'nologin' => 'nologin',
         ];
 
         $sql = "SELECT ue.id, ue.userid, ue.timestart, ue.timeend, e.id AS enrolid, e.status AS enrolstatus
                   FROM {user_enrolments} ue
                   JOIN {enrol} e ON e.id = ue.enrolid AND e.courseid = :courseid
-                  JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0
+                  JOIN {user} u ON u.id = ue.userid AND u.deleted = 0 AND u.suspended = 0 AND u.auth <> :nologin
                  WHERE ue.status = :active
                    AND (ue.timeend = 0 OR ue.timeend > :now)
                    AND EXISTS (SELECT 1
@@ -109,7 +120,8 @@ class notifier {
             if (!isset($users[$uid])) {
                 continue;
             }
-            if ($userids === null && (($status === 'active' && !$entry->current)
+            $active = $entry->current || ($activating && $entry->activatable);
+            if ($userids === null && (($status === 'active' && !$active)
                     || ($status === 'notcurrent' && $entry->current))) {
                 continue;
             }
@@ -146,11 +158,41 @@ class notifier {
     }
 
     /**
+     * Students the scheduled task has given up on for the course's current start date: those
+     * with MAX_AUTO_ATTEMPTS or more failed sends on a channel.
+     *
+     * @param \stdClass $course The course.
+     * @return array userid => [channel => true]
+     */
+    public static function given_up(\stdClass $course): array {
+        global $DB;
+
+        $rows = $DB->get_recordset_sql("SELECT userid, channel, COUNT(1) AS attempts
+                                          FROM {local_notifystudents_log}
+                                         WHERE courseid = :courseid AND startdate = :startdate AND success = 0
+                                      GROUP BY userid, channel",
+            ['courseid' => $course->id, 'startdate' => (int) $course->startdate]);
+        $givenup = [];
+        foreach ($rows as $row) {
+            if ((int) $row->attempts >= self::MAX_AUTO_ATTEMPTS) {
+                $givenup[(int) $row->userid][$row->channel] = true;
+            }
+        }
+        $rows->close();
+        return $givenup;
+    }
+
+    /**
      * Send the notification to the recipients of a course.
      *
      * Unless $resend is true, a student is skipped on each channel they were already notified
      * on for this course and start date, whichever way it was sent (scheduled, Send now or by
-     * category). So the three ways never duplicate each other.
+     * category). So the three ways never duplicate each other: only one send per course runs at a
+     * time, and each student's sends are logged as soon as they go out, so a send that stops
+     * half way is picked up where it left off.
+     *
+     * The scheduled task (source auto) stops retrying a channel for a student after
+     * MAX_AUTO_ATTEMPTS failures; sending by hand still tries.
      *
      * @param \stdClass $course The course.
      * @param bool $email Send email.
@@ -161,24 +203,61 @@ class notifier {
      * @param bool $resend Also send to students already notified.
      * @param int[]|null $userids Only these students (just enrolled); null for all.
      * @return array Counts: recipients, email, push, skipped, failed, activated.
+     * @throws \moodle_exception sendbusy, when another send of this course is still running.
      */
     public static function send_course(\stdClass $course, bool $email, bool $push, bool $activate,
             string $source, int $actorid, bool $resend = false, ?array $userids = null): array {
+        $counts = ['recipients' => 0, 'email' => 0, 'push' => 0, 'skipped' => 0, 'failed' => 0, 'activated' => 0];
+        if (!$email && !$push && !$activate) {
+            $counts['recipients'] = count(self::get_recipients($course, $userids));
+            return $counts;
+        }
+
+        // One send per course at a time, so two ways of sending cannot both pick the same
+        // students as not yet notified.
+        $factory = \core\lock\lock_config::get_lock_factory('local_notifystudents');
+        $lock = $factory->get_lock('course_' . (int) $course->id, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new \moodle_exception('sendbusy', 'local_notifystudents');
+        }
+        try {
+            return self::send_locked($course, $email, $push, $activate, $source, $actorid, $resend, $userids, $counts);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The body of send_course(), run while holding the course's lock.
+     *
+     * @param \stdClass $course The course.
+     * @param bool $email Send email.
+     * @param bool $push Send push.
+     * @param bool $activate Make not-current enrolments current first.
+     * @param string $source auto, course, category or enrol.
+     * @param int $actorid Who triggered it; 0 = scheduled task.
+     * @param bool $resend Also send to students already notified.
+     * @param int[]|null $userids Only these students; null for all.
+     * @param array $counts The counts, all zero.
+     * @return array The counts.
+     */
+    protected static function send_locked(\stdClass $course, bool $email, bool $push, bool $activate,
+            string $source, int $actorid, bool $resend, ?array $userids, array $counts): array {
         global $DB;
 
-        $counts = ['recipients' => 0, 'email' => 0, 'push' => 0, 'skipped' => 0, 'failed' => 0, 'activated' => 0];
-        $recipients = self::get_recipients($course, $userids);
+        $recipients = self::get_recipients($course, $userids, $activate);
         $counts['recipients'] = count($recipients);
-        if (!$recipients || (!$email && !$push && !$activate)) {
+        if (!$recipients) {
             return $counts;
         }
 
         $config = course_config::get((int) $course->id, (int) $course->category);
+        // Read after taking the lock, so sends that just finished are seen.
         $notified = $resend ? [] : self::already_notified($course);
+        $givenup = !$resend && $source === 'auto' ? self::given_up($course) : [];
         $teachers = self::teacher_names($course);
         $from = \core_user::get_noreply_user();
         $now = time();
-        $logs = [];
 
         foreach ($recipients as $uid => $recipient) {
             $activated = 0;
@@ -186,11 +265,12 @@ class notifier {
                 $activated = (int) self::activate($recipient->activatable, $now);
                 $counts['activated'] += $activated;
             }
-            $sendemail = $email && empty($notified[$uid]['email']);
-            $sendpush = $push && empty($notified[$uid]['push']);
+            $sendemail = $email && empty($notified[$uid]['email']) && empty($givenup[$uid]['email']);
+            $sendpush = $push && empty($notified[$uid]['push']) && empty($givenup[$uid]['push']);
             if (($email || $push) && !$sendemail && !$sendpush) {
                 $counts['skipped']++;
             }
+            $logs = [];
 
             $message = self::compose($course, $recipient->user, $config, $teachers);
             $log = ['courseid' => $course->id, 'userid' => $uid, 'email' => \core_text::substr($recipient->user->email, 0, 100),
@@ -210,10 +290,10 @@ class notifier {
             if (!$sendemail && !$sendpush && $activated) {
                 $logs[] = (object) ($log + ['channel' => 'none', 'success' => 1]);
             }
-        }
-
-        if ($logs) {
-            $DB->insert_records('local_notifystudents_log', $logs);
+            // Logged straight away: if the run stops after this student, they are not sent again.
+            if ($logs) {
+                $DB->insert_records('local_notifystudents_log', $logs);
+            }
         }
         return $counts;
     }
@@ -272,7 +352,9 @@ class notifier {
     }
 
     /**
-     * Placeholder values for one recipient.
+     * Placeholder values for one recipient, as plain text: render() and the email template
+     * escape them for HTML, so they are not escaped here (that would show "&amp;" for "&").
+     * Dates are in the current language; compose() switches to the recipient's.
      *
      * @param \stdClass $course The course.
      * @param \stdClass $user The recipient.
@@ -291,16 +373,27 @@ class notifier {
             'lastname' => $user->lastname,
             'fullname' => fullname($user),
             'email' => $user->email,
-            'coursename' => format_string($course->fullname, true, ['context' => $context]),
-            'courseshortname' => format_string($course->shortname, true, ['context' => $context]),
+            'coursename' => self::plain_string($course->fullname, $context),
+            'courseshortname' => self::plain_string($course->shortname, $context),
             'courseurl' => (new \moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
             'startdate' => $start ? userdate($start, $format, $tz) : '',
             'enddate' => !empty($course->enddate) ? userdate($course->enddate, $format, $tz) : '',
             'daysuntilstart' => (string) max(0, (int) ceil(($start - time()) / DAYSECS)),
             'teachers' => $teachers,
-            'sitename' => format_string($SITE->fullname),
+            'sitename' => self::plain_string($SITE->fullname, \context_system::instance()),
             'siteurl' => $CFG->wwwroot,
         ];
+    }
+
+    /**
+     * A name run through format_string() (filters, multilang) but returned as plain text.
+     *
+     * @param string $text The name.
+     * @param \context $context Its context.
+     * @return string
+     */
+    protected static function plain_string(string $text, \context $context): string {
+        return html_entity_decode(format_string($text, true, ['context' => $context]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
     /**
@@ -315,13 +408,37 @@ class notifier {
      * @return \stdClass subject, html, text, push
      */
     public static function compose(\stdClass $course, \stdClass $user, \stdClass $config, string $teachers): \stdClass {
+        // Everything in the recipient's language, dates included.
+        $lang = (string) ($user->lang ?? '');
+        $previous = null;
+        if ($lang !== '' && $lang !== current_language() && get_string_manager()->translation_exists($lang, false)) {
+            $previous = force_current_language($lang);
+        }
+        try {
+            return self::compose_in_language($course, $user, $config, $teachers);
+        } finally {
+            if ($previous !== null) {
+                force_current_language($previous);
+            }
+        }
+    }
+
+    /**
+     * The body of compose(), in the current language.
+     *
+     * @param \stdClass $course The course.
+     * @param \stdClass $user The student.
+     * @param \stdClass $config The course settings from course_config::get().
+     * @param string $teachers The instructors' names.
+     * @return \stdClass subject, html, text, push
+     */
+    protected static function compose_in_language(\stdClass $course, \stdClass $user, \stdClass $config,
+            string $teachers): \stdClass {
         global $OUTPUT;
 
         $tokens = self::tokens($course, $user, $teachers);
-        $strings = get_string_manager();
-        $lang = $user->lang ?? null;
-        $str = function (string $id, $a = null) use ($strings, $lang): string {
-            return $strings->get_string($id, 'local_notifystudents', $a, $lang);
+        $str = function (string $id, $a = null): string {
+            return get_string($id, 'local_notifystudents', $a);
         };
 
         $subject = trim($config->subject) !== '' ? $config->subject : $str('emailsubject_default');

@@ -54,6 +54,8 @@ class send_scheduled extends \core\task\scheduled_task {
         if (!get_config('local_notifystudents', 'enabled')) {
             return;
         }
+        // Cron can run this task several times in one process: read the schedules afresh.
+        course_config::reset_cache();
         $now = time();
         $maxdays = course_config::max_days_before();
         $courses = $DB->get_records_select(
@@ -71,8 +73,17 @@ class send_scheduled extends \core\task\scheduled_task {
             if ($now < course_config::due_time((int) $course->startdate, (int) $config->daysbefore)) {
                 continue;
             }
-            $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush,
-                (bool) $config->activate, 'auto', 0);
+            try {
+                $counts = notifier::send_course($course, (bool) $config->sendemail, (bool) $config->sendpush,
+                    (bool) $config->activate, 'auto', 0);
+            } catch (\moodle_exception $e) {
+                if ($e->errorcode !== 'sendbusy') {
+                    throw $e;
+                }
+                // Another send of this course is running; the next run picks up who is left.
+                mtrace("  {$course->shortname} (id {$course->id}): another send is running, skipped this time.");
+                continue;
+            }
             if ($counts['email'] || $counts['push'] || $counts['failed'] || $counts['activated']) {
                 mtrace("  {$course->shortname} (id {$course->id}, {$config->source} settings): " .
                     "{$counts['email']} emails, {$counts['push']} push, {$counts['skipped']} already notified, " .
