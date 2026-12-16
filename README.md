@@ -31,7 +31,9 @@ not ended:
 
 *Enrolment status* chooses both, active only, or not current only. With **Activate
 not-current enrolments** on, a future enrolment's start is set to now when the notice is sent,
-through the enrolment plugin, so the usual events fire.
+through the enrolment plugin, so the usual events fire; with *Active only*, those students are
+notified too, since they are active once activated. Accounts that cannot log in (suspended, or
+the *No login* authentication) are never notified.
 
 ## Channels
 
@@ -74,7 +76,8 @@ uses the category's, and an empty category message uses the site template.
 
 1. **Automatically**: the scheduled task *Send course start notifications* runs hourly. For a
    course whose effective *Send automatically* is on, it starts sending at *Send at* (server
-   time, 00:00 = midnight) on the day *Days before start* before the start date. Each run after
+   time, 00:00 = midnight) on the day *Days before start* before the start date, or in the hour
+   before the start if that would be later. Each run after
    that, until the course starts, sends to students not notified yet, so late enrolments are
    covered.
 2. **Send now** on the course page: saves the settings, then offers *Send to the N not yet
@@ -103,6 +106,13 @@ scheduled task, Send now, Run by category and Enrol students never repeat each o
 *resend* sends again. If the course's start date changes, everyone is due again. The user id
 is the key, not the email (emails change, and accounts can share one). The email at send time
 is stored in the log.
+
+Only one send per course runs at a time; another one waits a few seconds, then gives up (the
+hourly task tries again next run, Send now asks you to retry). Each student's send is logged
+as soon as it goes out, so a send that stops half way does not repeat the students it reached.
+
+When a channel fails for a student three times, the scheduled task stops retrying it for that
+start date; *Send now* still tries.
 
 ## Admin pages
 

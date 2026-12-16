@@ -1,5 +1,28 @@
 # Changes
 
+## 0.2.1 (2026-12-16)
+
+- Course and site names with "&" (and other special characters) no longer show as "&amp;" in
+  the subject, push text and email.
+- Each notification is written in the student's language, dates included.
+- Each student's send is logged as soon as it goes out, so a send that stops half way (time
+  limit, error, retried task) does not email the same students again.
+- Only one send per course runs at a time, so the scheduled task, Send now, Run by category and
+  Enrol students cannot email the same students together.
+- Sends per day on the dashboard works on PostgreSQL.
+- Saving the course page without changing anything no longer ties the course to the category or
+  site settings of the day; a course message saved as HTML before 0.2.0 is kept unless its text
+  is changed.
+- The scheduled task stops retrying a student on a channel after three failures for the same
+  start date.
+- With 0 days before and a "Send at" later than the course's start time, the notification goes
+  out in the hour before the start instead of never.
+- "Active only" with "Activate not-current enrolments" now activates and notifies those students.
+- Accounts with the "No login" authentication are no longer counted or logged as notified.
+- Days before in the site settings is limited to 0 to 365; pasted "mailto:" addresses are read;
+  the scheduled task reads changed category schedules straight away; the privacy provider exports
+  and removes who last changed a course's settings or a category schedule.
+
 ## 0.2.0 (2026-12-02)
 
 - A simple email layout for every notification: course name and start date in a header in
