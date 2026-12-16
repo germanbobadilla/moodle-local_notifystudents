@@ -60,11 +60,14 @@ $summary = upcoming::summary($now, $days);
 
 // Sends per day and channel for the chart, in the server time zone.
 $offset = (new DateTime('now', core_date::get_server_timezone_object()))->getOffset();
+// The day is worked out in a subquery so the GROUP BY names a column: Postgres does not match two
+// copies of an expression that use different parameters.
 $perday = $DB->get_recordset_sql("
-    SELECT FLOOR((timecreated + :offset) / 86400) AS day, channel, COUNT(1) AS sends
-      FROM {local_notifystudents_log}
-     WHERE timecreated >= :since AND success = 1 AND channel <> 'none'
-  GROUP BY FLOOR((timecreated + :offset2) / 86400), channel", ['offset' => $offset, 'offset2' => $offset, 'since' => $since]);
+    SELECT d.day, d.channel, COUNT(1) AS sends
+      FROM (SELECT FLOOR((timecreated + :offset) / 86400) AS day, channel
+              FROM {local_notifystudents_log}
+             WHERE timecreated >= :since AND success = 1 AND channel <> 'none') d
+  GROUP BY d.day, d.channel", ['offset' => $offset, 'since' => $since]);
 $counts = ['email' => [], 'push' => []];
 $anysends = false;
 foreach ($perday as $row) {
